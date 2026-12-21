@@ -1,0 +1,26 @@
+name: Labels Workflow
+
+on:
+  workflow_call:
+
+jobs:
+  create_default_labels:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Sync labels with .github/labels.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          jq -r '.[] | [.name, (.color | ltrimstr("#")), (.description // "")] | @tsv' .github/labels.json |
+            while IFS=$'\t' read -r name color description; do
+              gh label create "$name" --color "$color" --description "$description" --force
+            done
+
+          wanted=$(jq -r '.[].name | ascii_downcase' .github/labels.json)
+          gh label list --limit 1000 --json name --jq '.[].name' |
+            while read -r name; do
+              grep -qxF "$(echo "$name" | tr '[:upper:]' '[:lower:]')" <<< "$wanted" || gh label delete "$name" --yes
+            done
